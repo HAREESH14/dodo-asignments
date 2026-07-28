@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420" role="img" aria-label="Dodo Payments hardened Task 1 architecture">
+  <style>text{font-family:Arial,sans-serif;fill:#102a43}.title{font-size:22px;font-weight:bold}.label{font-size:15px;font-weight:bold}.small{font-size:12px}.box{stroke:#245b8f;stroke-width:2;rx:10}.arrow{stroke:#245b8f;stroke-width:2;marker-end:url(#arrow)}</style>
+  <defs><marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto"><polygon points="0 0,10 3.5,0 7" fill="#245b8f"/></marker></defs>
+  <rect width="960" height="420" fill="#f7fafc"/>
+  <text x="36" y="42" class="title">Dodo Payments — Task 1 workload hardening</text>
+  <rect x="35" y="80" width="890" height="295" class="box" fill="#e6fffa"/>
+  <text x="55" y="110" class="label">payments namespace — Pod Security Standards: restricted</text>
+  <rect x="65" y="145" width="185" height="120" class="box" fill="#fff"/>
+  <text x="85" y="178" class="label">Ingress (NGINX)</text><text x="85" y="202" class="small">TLS redirect · request limits</text><text x="85" y="222" class="small">ledger-api.local</text>
+  <rect x="375" y="145" width="220" height="120" class="box" fill="#fff"/>
+  <text x="395" y="178" class="label">ledger-api (3+ pods)</text><text x="395" y="202" class="small">Non-root · read-only FS · seccomp</text><text x="395" y="222" class="small">Probes · limits · dedicated SA</text>
+  <rect x="690" y="145" width="190" height="120" class="box" fill="#fff"/>
+  <text x="710" y="178" class="label">reporting</text><text x="710" y="202" class="small">Non-root · drop ALL caps</text><text x="710" y="222" class="small">Dedicated SA · limits</text>
+  <line x1="250" y1="205" x2="375" y2="205" class="arrow"/><line x1="690" y1="235" x2="595" y2="235" class="arrow"/>
+  <rect x="315" y="300" width="340" height="48" class="box" fill="#fef3c7"/>
+  <text x="345" y="329" class="label">Kyverno policy gate + Sealed Secrets</text>
+  <line x1="485" y1="300" x2="485" y2="265" class="arrow"/>
+</svg>

@@ -1,0 +1,52 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: admin-payments
+rules:
+  - apiGroups: [""]
+    resources: ["*"]
+    verbs: ["*"]
+  - apiGroups: [apps, autoscaling, batch, networking.k8s.io]
+    resources: ["*"]
+    verbs: ["*"]
+  - apiGroups: [bitnami.com]
+    resources: [sealedsecrets]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: admin-payments
+  namespace: payments
+subjects:
+  - kind: Group
+    name: payments-admins
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: admin-payments
+  apiGroup: rbac.authorization.k8s.io
+---
+# ClusterPolicies are cluster-scoped, so policy management needs a distinct,
+# intentionally narrow binding in addition to namespace administration.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: payments-policy-admin
+rules:
+  - apiGroups: [kyverno.io]
+    resources: [clusterpolicies]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: payments-policy-admins
+subjects:
+  - kind: Group
+    name: payments-admins
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: payments-policy-admin
+  apiGroup: rbac.authorization.k8s.io

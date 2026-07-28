@@ -1,0 +1,29 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  .gitleaks.toml — Custom Gitleaks Configuration                            ║
+# ║  Fine-tunes secret detection to reduce false positives.                     ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+
+title = "Dodo Payments Gitleaks Config"
+
+# Use the default built-in rules as a base
+[extend]
+useDefault = true
+
+# ── Allowlist: Known false positives ──
+[allowlist]
+  description = "Global allowlist for known non-secret patterns"
+
+  # Sealed secrets are encrypted — the ciphertext in git is safe
+  paths = [
+    '''deploy/secrets/sealed-.*\.yaml''',
+    '''\.trivyignore''',
+    '''\.gitleaks\.toml''',
+  ]
+
+  # Regex patterns that match non-secret strings
+  regexes = [
+    # Example/placeholder values used in documentation
+    '''sk_live_REDACTED''',
+    '''sha256:0{64}''',
+    '''REPLACE_WITH_YOUR_GITHUB_USERNAME''',
+  ]

@@ -1,0 +1,13 @@
+# older version of packages which contain rce in pyYaml  etcc. so i migrated to  to newer version
+# Flask==0.12.2
+# Werkzeug==0.14.1
+# PyYAML==5.1
+# requests==2.19.1
+# Jinja2==2.10
+
+# Reproducible patched releases; Task 2 will maintain these with CI scanning.
+Flask==3.1.1
+Jinja2==3.1.6
+PyYAML==6.0.2
+requests==2.32.3
+Werkzeug==3.1.3

@@ -1,0 +1,21 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  .trivyignore — Documented CVE Exceptions                                  ║
+# ║  Each exception MUST have: CVE ID, expiry date, tracking issue, rationale.  ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# Format: One CVE per line. Lines starting with # are comments.
+#
+# POLICY:
+# - CRITICAL CVEs are NEVER ignored (hard-block, no exceptions).
+# - HIGH CVEs with NO upstream fix may be temporarily ignored.
+# - Each exception expires after 90 days and must be re-evaluated.
+# - Every exception must link to a tracking issue.
+#
+# ┌─────────────────────────────────────────────────────────────────────────────┐
+# │  CVE-ID          │ Expiry     │ Issue  │ Rationale                         │
+# ├─────────────────────────────────────────────────────────────────────────────┤
+# │  (none currently) — all dependencies are on latest patched versions        │
+# └─────────────────────────────────────────────────────────────────────────────┘
+#
+# Example of how to add an exception:
+# CVE-2099-99999   # expires: 2026-10-28 | issue: #42 | no upstream fix; mitigated by WAF rule

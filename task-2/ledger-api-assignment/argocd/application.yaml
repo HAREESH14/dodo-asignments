@@ -1,0 +1,52 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  ArgoCD Application — Ledger API                                            ║
+# ║  GitOps: Git is the single source of truth.                                 ║
+# ║  Self-heal: manual kubectl edits are auto-reverted within seconds.          ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ledger-api
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: dodo-payments
+  # Finalizer ensures ArgoCD cleans up resources when the Application is deleted
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: payments   # Scoped project (see project.yaml)
+
+  source:
+    repoURL: https://github.com/HAREESH14/ledger-api-assignment
+    targetRevision: main
+    path: deploy       # Points to the Kustomize root (deploy/kustomization.yaml)
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: payments
+
+  syncPolicy:
+    automated:
+      prune: true        # Delete resources removed from Git
+      selfHeal: true     # ← Auto-revert manual kubectl edits (drift detection)
+      allowEmpty: false  # Don't sync if Git returns empty (safety)
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+      - ApplyOutOfSyncOnly=true          # Only sync changed resources
+      - ServerSideApply=true             # Avoid conflicts with other controllers
+    retry:
+      limit: 3
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  # Health checks — ArgoCD monitors these to determine application health
+  ignoreDifferences:
+    # HPA controller modifies replicas — don't treat as drift
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas

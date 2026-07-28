@@ -1,0 +1,8 @@
+# Secrets and local Python artifacts must never enter source control.
+.env
+.env.*
+*.pem
+*.key
+__pycache__/
+*.py[cod]
+deploy/secrets/*.unsealed.yaml

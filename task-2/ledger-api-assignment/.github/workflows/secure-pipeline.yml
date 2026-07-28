@@ -1,0 +1,259 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  Dodo Payments — Secure CI/CD Pipeline                                      ║
+# ║  Security gates: SAST → Secrets → Dependencies → Build → Image Scan → Sign  ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+name: secure-pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch: {}
+
+# Principle of least privilege — only the permissions we actually need.
+permissions:
+  contents: read
+  packages: write          # Push images to GHCR
+  id-token: write          # Keyless Cosign signing (Fulcio OIDC)
+  security-events: write   # Upload SARIF to GitHub Security tab
+  attestations: write      # GitHub artifact attestations (SLSA provenance)
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/ledger-api
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Stage 1: SAST — Static Application Security Testing (Semgrep)
+  # Policy: WARN (non-blocking) — false positives are reviewed in PR comments.
+  # Rationale: Semgrep's Python/Flask rules catch real bugs but also flag
+  #   intentionally-vulnerable code (app.py is kept as-is for Task 4 pentest).
+  # ─────────────────────────────────────────────────────────────────────────────
+  sast:
+    name: "🔍 SAST — Semgrep"
+    runs-on: ubuntu-latest
+    continue-on-error: true   # WARN gate — does NOT block the pipeline
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Semgrep
+        uses: docker://semgrep/semgrep:latest
+        env:
+          SEMGREP_RULES: >-
+            p/python
+            p/flask
+            p/owasp-top-ten
+            p/security-audit
+        with:
+          args: >
+            semgrep scan
+            --config "$SEMGREP_RULES"
+            --sarif --output=semgrep.sarif
+            --error
+            ./app
+
+      - name: Upload SARIF to Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Stage 2: Secrets Scan — Gitleaks
+  # Policy: HARD BLOCK — any leaked secret = pipeline fails immediately.
+  # Rationale: For a payments company, a single leaked API key is a breach.
+  # ─────────────────────────────────────────────────────────────────────────────
+  secrets-scan:
+    name: "🔑 Secrets — Gitleaks"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # Full history so gitleaks can scan all commits
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        with:
+          args: detect --source=. --report-format=sarif --report-path=gitleaks.sarif
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Note: GITLEAKS_LICENSE is only required for the commercial version.
+          # The OSS gitleaks binary works without it.
+
+      - name: Upload SARIF to Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Stage 3: Dependency / Filesystem CVE Scan — Trivy
+  # Policy: HARD BLOCK on CRITICAL severity.
+  #         WARN on HIGH with no upstream fix (tracked via .trivyignore).
+  # ─────────────────────────────────────────────────────────────────────────────
+  dependency-scan:
+    name: "📦 Dependencies — Trivy FS"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Trivy filesystem scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: fs
+          scan-ref: ./app
+          format: sarif
+          output: trivy-fs.sarif
+          severity: CRITICAL,HIGH
+          exit-code: "1"                      # HARD FAIL on CRITICAL/HIGH
+          trivyignores: .trivyignore          # Documented exceptions for unfixed CVEs
+
+      - name: Upload SARIF to Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Stage 4: Build → Image Scan → Sign → Push → Attest
+  # Gates:
+  #   - Image CVE scan:  HARD BLOCK on CRITICAL (exit-code: 1)
+  #   - Image signing:   HARD BLOCK — unsigned images are never deployed
+  #   - Provenance:      SLSA-style attestation via GitHub artifact attestations
+  #
+  # Runs ONLY after all scan stages pass (or warn, for SAST).
+  # ─────────────────────────────────────────────────────────────────────────────
+  build-scan-sign:
+    name: "🏗️ Build → Scan → Sign → Push"
+    needs: [sast, secrets-scan, dependency-scan]
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      image_ref: ${{ steps.meta.outputs.image_ref }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Generate deterministic, immutable tags — never :latest in production.
+      - name: Compute image metadata
+        id: meta
+        run: |
+          SHA_TAG="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}"
+          SHORT_SHA="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:sha-$(echo ${{ github.sha }} | cut -c1-7)"
+          echo "tags=${SHA_TAG},${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "image_ref=${SHA_TAG}" >> "$GITHUB_OUTPUT"
+
+      # ── Build and push (with inline SBOM and provenance) ──
+      - name: Build and push image
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          sbom: true             # Embed Software Bill of Materials
+          provenance: mode=max   # Embed SLSA provenance (build metadata)
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # ── Post-build image scan (Trivy) ──
+      # Scans the final runtime image for OS-package and library CVEs.
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.push.outputs.digest }}"
+          format: sarif
+          output: trivy-image.sarif
+          severity: CRITICAL,HIGH
+          exit-code: "1"                      # HARD FAIL — image must be clean
+          trivyignores: .trivyignore
+
+      - name: Upload image SARIF to Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image
+
+      # ── Keyless Cosign signing (Sigstore / Fulcio) ──
+      # The GitHub OIDC token proves this signature came from this workflow.
+      # No long-lived signing keys to manage or rotate.
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign image with Cosign (keyless)
+        run: |
+          cosign sign --yes \
+            "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.push.outputs.digest }}"
+
+      # ── Verify the signature we just created ──
+      - name: Verify Cosign signature
+        run: |
+          cosign verify \
+            --certificate-identity-regexp="https://github\.com/${{ github.repository }}" \
+            --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
+            "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.push.outputs.digest }}" | tee cosign-verify-output.txt
+
+      - name: Upload cosign verify output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cosign-verify-output
+          path: cosign-verify-output.txt
+
+      # ── SLSA-style attestation via GitHub artifact attestations ──
+      # This creates a signed, in-toto attestation linking the image digest
+      # to this specific workflow run, commit, and repository.
+      - name: Generate SLSA provenance attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}"
+          subject-digest: ${{ steps.push.outputs.digest }}
+
+  # ─────────────────────────────────────────────────────────────────────────────
+  # Stage 5: Update deployment manifest with the new digest (GitOps)
+  # This creates a PR to update the image digest in the Kustomize overlay,
+  # which ArgoCD then detects and auto-syncs.
+  # ─────────────────────────────────────────────────────────────────────────────
+  update-manifest:
+    name: "📝 Update K8s manifest"
+    needs: [build-scan-sign]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Update image digest in deployment
+        run: |
+          NEW_IMAGE="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ needs.build-scan-sign.outputs.digest }}"
+          # Update the deployment.yaml with the new signed digest
+          sed -i "s|image: ghcr.io/.*/ledger-api@sha256:.*|image: ${NEW_IMAGE}|" \
+            deploy/deployment.yaml
+          echo "Updated image to: ${NEW_IMAGE}"
+
+      - name: Commit and push manifest update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add deploy/deployment.yaml
+          # Only commit if there are changes
+          git diff --cached --quiet || \
+            git commit -m "chore(deploy): update ledger-api to digest ${{ needs.build-scan-sign.outputs.digest }}"
+          git push

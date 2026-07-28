@@ -1,0 +1,47 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/title: Disallow latest and tagless images
+    policies.kyverno.io/category: Software Supply Chain Security
+    policies.kyverno.io/severity: high
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: disallow-latest-images
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [payments]
+      validate:
+        message: The latest image tag is not allowed.
+        foreach:
+          - list: request.object.spec.containers
+            deny:
+              conditions:
+                all:
+                  - key: "{{ regex_match('.*:latest($|@)', element.image) }}"
+                    operator: Equals
+                    value: true
+    - name: require-version-tag-or-digest
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [payments]
+      validate:
+        message: Images must use a version tag or an immutable sha256 digest.
+        foreach:
+          - list: request.object.spec.containers
+            deny:
+              conditions:
+                all:
+                  - key: "{{ regex_match('.*@sha256:[a-f0-9]{64}$', element.image) }}"
+                    operator: Equals
+                    value: false
+                  - key: "{{ regex_match('^.+:[^/]+$', element.image) }}"
+                    operator: Equals
+                    value: false

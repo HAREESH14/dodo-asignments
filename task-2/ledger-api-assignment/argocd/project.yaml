@@ -1,0 +1,39 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  ArgoCD Project — Scoped to payments workloads only                         ║
+# ║  Principle of least privilege: only this repo → only payments namespace     ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: payments
+  namespace: argocd
+spec:
+  description: "Dodo Payments — secure workload project"
+  # Only allow sourcing from our specific repo
+  sourceRepos:
+    - "https://github.com/HAREESH14/ledger-api-assignment"
+  # Only allow deploying to the payments namespace
+  destinations:
+    - namespace: payments
+      server: https://kubernetes.default.svc
+  # Allowed resource kinds (least privilege)
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+    - group: ""
+      kind: Service
+    - group: ""
+      kind: ServiceAccount
+    - group: ""
+      kind: Secret
+    - group: apps
+      kind: Deployment
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: networking.k8s.io
+      kind: Ingress
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+    - group: bitnami.com
+      kind: SealedSecret

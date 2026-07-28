@@ -1,0 +1,50 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  Kyverno Policy: Require Cosign-signed images from GHCR                    ║
+# ║  Bridges Task 2 (signing) → Task 1 (admission control)                     ║
+# ║  Only images signed by our GitHub Actions workflow are admitted.            ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+#
+# NOTE: This policy is in Audit mode by default for local development.
+#       In production, change validationFailureAction to Enforce.
+#
+# WHY: Even if CI signs every image, without admission enforcement an attacker
+#      (or a misconfigured deploy) could push an unsigned image directly.
+#      This policy closes that gap at the cluster level.
+#
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-image-signature
+  annotations:
+    policies.kyverno.io/title: Verify Image Cosign Signature
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/subject: Pod
+    policies.kyverno.io/description: >-
+      Verify that container images from ghcr.io are signed with Cosign
+      using keyless signing via GitHub Actions OIDC. Only images whose
+      signature was produced by our CI workflow are admitted.
+spec:
+  validationFailureAction: Audit   # Audit for local dev; Enforce for prod
+  background: true
+  webhookTimeoutSeconds: 30
+  rules:
+    - name: verify-ghcr-image-signature
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      verifyImages:
+        - imageReferences:
+            - "ghcr.io/*"
+          attestors:
+            - entries:
+                - keyless:
+                    subject: "https://github.com/*"
+                    issuer: "https://token.actions.githubusercontent.com"
+                    rekor:
+                      url: https://rekor.sigstore.dev
+          mutateDigest: true        # Replace tag with digest after verification
+          verifyDigest: true        # Ensure digest matches
+          required: true            # Image MUST be signed
