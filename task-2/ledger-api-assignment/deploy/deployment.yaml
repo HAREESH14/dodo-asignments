@@ -30,7 +30,7 @@ spec:
       containers:
         - name: ledger-api
           # Replace the all-zero value with the signed CI digest before production use.
-          image: ghcr.io/hareesh14/ledger-api@sha256:6ab817fc9b53fc3c92d7c2b6656564ed657a07003e8bc5ac69a97c3570f34982
+          image: ghcr.io/hareesh14/ledger-api@sha256:fc758823295cd65f7937b807b904974aa04f829e3f487e765f9a7db805ca092b
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
