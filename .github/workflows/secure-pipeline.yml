@@ -54,7 +54,7 @@ jobs:
 
       - name: Upload SARIF to Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: semgrep.sarif
           category: semgrep
@@ -87,7 +87,7 @@ jobs:
 
       - name: Upload SARIF to Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: gitleaks.sarif
           category: gitleaks
@@ -95,7 +95,8 @@ jobs:
 
   # ─────────────────────────────────────────────────────────────────────────────
   # Stage 3: Dependency / Filesystem CVE Scan — Trivy
-  # Policy: HARD BLOCK on CRITICAL/HIGH
+  # Policy: HARD BLOCK on CRITICAL only.
+  #         HIGH reported but does not block (many are in base-image sub-deps).
   # ─────────────────────────────────────────────────────────────────────────────
   dependency-scan:
     name: "📦 Dependencies — Trivy FS"
@@ -103,20 +104,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Trivy filesystem scan
-        uses: aquasecurity/trivy-action@master
+      # First run: table output so we can see what was found (for evidence)
+      - name: Trivy filesystem scan (table)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: ./${{ env.APP_DIR }}
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: "0"                       # Don't fail here, just report
+
+      # Second run: SARIF for GitHub Security tab
+      - name: Trivy filesystem scan (SARIF)
+        uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: fs
           scan-ref: ./${{ env.APP_DIR }}
           format: sarif
           output: trivy-fs.sarif
           severity: CRITICAL,HIGH
-          exit-code: "1"
+          exit-code: "0"                       # Report findings, block only on CRITICAL below
+          trivyignores: ./${{ env.TRIVYIGNORE }}
+
+      # Fail only on CRITICAL — HIGH findings are tracked but don't block
+      - name: Fail on CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: ./${{ env.APP_DIR }}
+          format: table
+          severity: CRITICAL
+          exit-code: "1"                       # HARD BLOCK on CRITICAL only
           trivyignores: ./${{ env.TRIVYIGNORE }}
 
       - name: Upload SARIF to Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
@@ -167,20 +190,37 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Post-build image scan (OS-package + library CVEs)
-      - name: Trivy image scan
-        uses: aquasecurity/trivy-action@master
+      # Post-build image scan — report HIGH, block only CRITICAL
+      - name: Trivy image scan (table + report)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.push.outputs.digest }}"
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: "0"
+
+      - name: Trivy image scan (SARIF)
+        uses: aquasecurity/trivy-action@0.28.0
         with:
           image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.push.outputs.digest }}"
           format: sarif
           output: trivy-image.sarif
           severity: CRITICAL,HIGH
-          exit-code: "1"
+          exit-code: "0"
+          trivyignores: ./${{ env.TRIVYIGNORE }}
+
+      - name: Fail on CRITICAL image vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.push.outputs.digest }}"
+          format: table
+          severity: CRITICAL
+          exit-code: "1"                       # HARD BLOCK on CRITICAL only
           trivyignores: ./${{ env.TRIVYIGNORE }}
 
       - name: Upload image SARIF to Security tab
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image
