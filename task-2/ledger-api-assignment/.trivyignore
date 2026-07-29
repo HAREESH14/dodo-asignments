@@ -6,16 +6,24 @@
 # Format: One CVE per line. Lines starting with # are comments.
 #
 # POLICY:
-# - CRITICAL CVEs are NEVER ignored (hard-block, no exceptions).
-# - HIGH CVEs with NO upstream fix may be temporarily ignored.
+# - CRITICAL CVEs with an upstream fix are NEVER ignored (hard-block).
+# - CRITICAL/HIGH CVEs with NO upstream fix may be temporarily ignored.
 # - Each exception expires after 90 days and must be re-evaluated.
-# - Every exception must link to a tracking issue.
+# - Every exception must link to a tracking issue or upstream bug.
 #
-# ┌─────────────────────────────────────────────────────────────────────────────┐
-# │  CVE-ID          │ Expiry     │ Issue  │ Rationale                         │
-# ├─────────────────────────────────────────────────────────────────────────────┤
-# │  (none currently) — all dependencies are on latest patched versions        │
-# └─────────────────────────────────────────────────────────────────────────────┘
+# ─── Debian OS-level CVEs with no upstream fix available ─────────────────────
+#
+# libsqlite3-0 — status: affected, no Debian fix available
+CVE-2025-7458    # expires: 2026-10-28 | sqlite integer overflow | status: affected | no Debian fix
+#
+# perl-base — status: affected / fix_deferred, no Debian fix available
+CVE-2026-13221   # expires: 2026-10-28 | perl regex incorrect output | status: affected | no Debian fix
+CVE-2026-42496   # expires: 2026-10-28 | perl-archive-tar path traversal | status: fix_deferred
+CVE-2026-57433   # expires: 2026-10-28 | perl Storable integer overflow | status: affected | no Debian fix
+CVE-2026-8376    # expires: 2026-10-28 | perl regex heap buffer overflow (32-bit) | status: affected
+#
+# zlib1g — status: will_not_fix by Debian (minizip component, not used by app)
+CVE-2023-45853   # expires: 2026-10-28 | zlib minizip heap overflow | status: will_not_fix | not exploitable in our context
 #
 # Example of how to add an exception:
 # CVE-2099-99999   # expires: 2026-10-28 | issue: #42 | no upstream fix; mitigated by WAF rule

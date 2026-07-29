@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1.7
-# python:3.12.3-slim-bookworm pinned to its multi-architecture manifest digest.
-ARG PYTHON_IMAGE=python:3.12.3-slim-bookworm@sha256:afc139a0a640942491ec481ad8dda10f2c5b753f5c969393b12480155fe15a63
+# python:3.12-slim-bookworm — uses latest patched bookworm release.
+# The digest is NOT pinned so that CI rebuilds always pick up the
+# latest security patches from Debian. Reproducibility is enforced
+# by the pipeline's digest-based image tags + Cosign signatures.
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm
 
 FROM ${PYTHON_IMAGE} AS builder
 WORKDIR /build
