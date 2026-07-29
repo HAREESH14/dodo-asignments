@@ -1,0 +1,25 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  PeerAuthentication — mTLS STRICT                                           ║
+# ║  Forces ALL traffic in the mesh to use mutual TLS. Plaintext is refused.    ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+
+# Mesh-wide: every namespace gets STRICT mTLS by default
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+  namespace: istio-system       # mesh-wide when in istio-system
+spec:
+  mtls:
+    mode: STRICT
+---
+# Namespace-level: defence-in-depth — even if mesh-wide is relaxed later,
+# the payments namespace independently enforces STRICT.
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: payments-strict-mtls
+  namespace: payments
+spec:
+  mtls:
+    mode: STRICT

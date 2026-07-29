@@ -1,0 +1,27 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  Kubernetes NetworkPolicy — Default-Deny (L3/L4)                            ║
+# ║  Blocks ALL ingress and egress traffic in the payments namespace.           ║
+# ║  Explicit allow rules are layered on top.                                   ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+
+# Default-deny ingress — no pod can receive traffic unless explicitly allowed
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: payments
+spec:
+  podSelector: {}           # Applies to ALL pods in the namespace
+  policyTypes:
+    - Ingress
+---
+# Default-deny egress — no pod can send traffic unless explicitly allowed
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: payments
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress

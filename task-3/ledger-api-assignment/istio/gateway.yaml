@@ -1,0 +1,31 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  Istio Ingress Gateway — TLS termination for external traffic               ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: payments-gateway
+  namespace: payments
+spec:
+  selector:
+    istio: ingressgateway       # Selects the default Istio ingress gateway
+  servers:
+    # HTTP — redirect to HTTPS
+    - port:
+        number: 80
+        name: http
+        protocol: HTTP
+      hosts:
+        - "ledger.local"
+      tls:
+        httpsRedirect: true
+    # HTTPS with TLS termination
+    - port:
+        number: 443
+        name: https
+        protocol: HTTPS
+      hosts:
+        - "ledger.local"
+      tls:
+        mode: SIMPLE
+        credentialName: ledger-tls-cert   # K8s Secret in istio-system

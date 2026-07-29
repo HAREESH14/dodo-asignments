@@ -1,0 +1,63 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  Attacker Pod — Used to prove AuthorizationPolicy blocks unauthorised SAs   ║
+# ║  This pod runs with a DIFFERENT ServiceAccount (attacker) that is NOT       ║
+# ║  whitelisted in the AuthorizationPolicy, so its requests should be denied.  ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: attacker
+  namespace: payments
+  labels:
+    app.kubernetes.io/name: attacker
+    app: attacker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: attacker
+      app: attacker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: attacker
+        app: attacker
+      annotations:
+        sidecar.istio.io/inject: "true"
+    spec:
+      serviceAccountName: attacker
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: attacker
+          image: curlimages/curl:8.9.1
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c", "trap : TERM INT; sleep infinity & wait"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: [ALL]
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi

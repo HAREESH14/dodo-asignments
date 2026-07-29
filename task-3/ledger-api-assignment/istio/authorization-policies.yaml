@@ -1,0 +1,63 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  AuthorizationPolicy — Identity-Based Zero-Trust                            ║
+# ║  Default-deny + explicit allows keyed on SPIFFE / service account identity  ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+
+# ── Default-deny: block ALL traffic in the payments namespace ──
+# An AuthorizationPolicy with no rules and action DENY-equivalent:
+# a policy with no rules means "deny everything not explicitly allowed".
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: deny-all
+  namespace: payments
+spec:
+  # Empty spec = default-deny all traffic to workloads in this namespace
+  {}
+---
+# ── Allow: reporting → ledger-api (on /health, /transactions, /balance) ──
+# Keyed on SPIFFE identity (source.principal), NOT on IP address.
+# SPIFFE ID format: spiffe://cluster.local/ns/<namespace>/sa/<service-account>
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-reporting-to-ledger
+  namespace: payments
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ledger-api
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            # SPIFFE identity — cryptographically verified by mTLS certificate
+            principals:
+              - "cluster.local/ns/payments/sa/reporting"
+      to:
+        - operation:
+            methods: ["GET", "POST"]
+            paths: ["/health", "/transactions", "/balance", "/transactions/*"]
+            ports: ["8080"]
+---
+# ── Allow: Istio Ingress Gateway → ledger-api ──
+# External traffic enters via the gateway, which has its own SPIFFE identity.
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-ingress-to-ledger
+  namespace: payments
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ledger-api
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - "cluster.local/ns/istio-system/sa/istio-ingressgateway-service-account"
+      to:
+        - operation:
+            methods: ["GET", "POST"]
+            ports: ["8080"]

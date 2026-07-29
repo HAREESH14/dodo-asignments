@@ -1,0 +1,167 @@
+# ╔══════════════════════════════════════════════════════════════════════════════╗
+# ║  Kubernetes NetworkPolicy — Explicit Allow Rules (L3/L4)                    ║
+# ║  Layered under Istio for defence-in-depth.                                  ║
+# ╚══════════════════════════════════════════════════════════════════════════════╝
+
+# ── Allow DNS egress for all pods (required for service discovery) ──
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: payments
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to: []
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# ── Allow Istio control plane communication ──
+# Pods need to talk to istiod for config, certs, etc.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-istio-control-plane
+  namespace: payments
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+      ports:
+        - protocol: TCP
+          port: 15012       # istiod xDS
+        - protocol: TCP
+          port: 15014       # istiod metrics
+---
+# ── Allow reporting → ledger-api on port 8080 ──
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-reporting-to-ledger
+  namespace: payments
+spec:
+  podSelector:
+    matchLabels:
+      app: ledger-api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: reporting
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# ── Allow Istio Ingress Gateway → ledger-api ──
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-gateway-to-ledger
+  namespace: payments
+spec:
+  podSelector:
+    matchLabels:
+      app: ledger-api
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              istio: ingressgateway
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# ── Allow ledger-api egress to reporting (if needed) ──
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ledger-egress
+  namespace: payments
+spec:
+  podSelector:
+    matchLabels:
+      app: ledger-api
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: reporting
+      ports:
+        - protocol: TCP
+          port: 80
+---
+# ── Allow reporting egress to ledger-api ──
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-reporting-egress-to-ledger
+  namespace: payments
+spec:
+  podSelector:
+    matchLabels:
+      app: reporting
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: ledger-api
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# ── Allow Istio sidecar-to-sidecar (envoy proxy ports) ──
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-istio-sidecar
+  namespace: payments
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector: {}         # Same namespace pods (via sidecar)
+      ports:
+        - protocol: TCP
+          port: 15006             # Envoy inbound
+        - protocol: TCP
+          port: 15001             # Envoy outbound
+        - protocol: TCP
+          port: 15021             # Health check
+        - protocol: TCP
+          port: 15090             # Prometheus
+  egress:
+    - to:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 15006
+        - protocol: TCP
+          port: 15001
+        - protocol: TCP
+          port: 8080
+        - protocol: TCP
+          port: 80
