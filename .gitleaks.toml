@@ -1,0 +1,26 @@
+# Root-level Gitleaks configuration
+# References the task-2 config patterns for the full repo scan.
+
+title = "Dodo Payments Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+  description = "Global allowlist for known non-secret patterns"
+
+  paths = [
+    '''deploy/secrets/sealed-.*\.yaml''',
+    '''\.trivyignore''',
+    '''\.gitleaks\.toml''',
+    '''master_plan.*\.md''',
+    '''fail-policies\.md''',
+    '''task2-README\.md''',
+    '''README\.md''',
+  ]
+
+  regexes = [
+    '''sk_live_REDACTED''',
+    '''sha256:0{64}''',
+    '''REPLACE_WITH_YOUR_GITHUB_USERNAME''',
+  ]
