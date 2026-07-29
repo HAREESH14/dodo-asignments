@@ -20,7 +20,7 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository_owner }}/ledger-api
+  IMAGE_NAME: hareesh14/ledger-api
   # All paths relative to repo root point into task-2
   APP_DIR: task-2/ledger-api-assignment/app
   DEPLOY_DIR: task-2/ledger-api-assignment/deploy
