@@ -1,78 +1,203 @@
-# Task 1 — Harden the ledger-api workload
+# Task 2 — Secure CI/CD Pipeline & Supply Chain
 
-This is the Task 1 implementation from `master_plan.md`. It changes the
-deliberately insecure starter deployment into a restricted Kubernetes workload
-with admission controls, least-privilege identities, an encrypted-secret
-workflow, and a repeatable local demo.
+> **Objective:** Rebuild the delivery path so security is enforced by the pipeline, not by good intentions. Every image that reaches the cluster is scanned, signed, attested, and deployed through GitOps.
 
-![Task 1 architecture](architecture.svg)
+---
 
-## What changed and why
+## Architecture
 
-| Area | Control | Reason |
-| --- | --- | --- |
-| Container image | Python 3.12 multi-stage build; pinned base digest; UID/GID 10001 | Removes the EOL base and prevents default-root execution. |
-| Ledger workload | Read-only root filesystem, dropped capabilities, RuntimeDefault seccomp, limits, probes | Limits container-escape impact and makes failures observable. |
-| Reporting workload | Same non-root, immutable-filesystem baseline | A helper workload is still attack surface. |
-| Namespace | Pod Security Standards `restricted` in enforce/audit/warn modes | Stops insecure pods before they run. |
-| Secrets | Sealed Secrets workflow; no cleartext secret stored | Values are encrypted to a controller public key. |
-| Policy | Four Kyverno ClusterPolicies | Enforces no root and no latest/tagless image; audits probes and resources. |
-| RBAC | Developer, operator, and admin groups bound only where needed | Separates read-only, operations, and secrets/policy administration. |
-
-The production base deployment deliberately requires the real, signed image
-digest from CI. Replace its all-zero digest before applying `deploy/` to a
-production-like cluster. The local overlay uses the short-lived
-`ledger-api:task1` image loaded into kind; it is not a production input.
-
-## Run locally
-
-Use Git Bash or WSL on Windows. You need Docker Desktop, `kind`, `kubectl`,
-and a free local Kubernetes environment. `kubeseal` is required only when
-replacing the empty bootstrap secret with real encrypted values.
-
-```sh
-cd deploy
-chmod +x scripts/*.sh
-./scripts/setup-cluster.sh
-./scripts/demo.sh
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        GitHub Actions Pipeline                               │
+│                                                                              │
+│  Stage 1-3 (Parallel Security Gates)                                        │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐                                  │
+│  │  SAST    │  │ Secrets  │  │  Deps    │                                  │
+│  │ Semgrep  │  │ Gitleaks │  │  Trivy   │                                  │
+│  │  ⚠️WARN  │  │ 🛑BLOCK  │  │ 🛑BLOCK  │                                  │
+│  └────┬─────┘  └────┬─────┘  └────┬─────┘                                  │
+│       │              │              │         SARIF → GitHub Security Tab    │
+│       └──────────────┼──────────────┘                                       │
+│                      ▼                                                       │
+│  Stage 4: Build → Scan → Sign → Push                                       │
+│  ┌──────────────────────────────────────────────────────────────────────┐   │
+│  │  docker build ──► Trivy Image Scan ──► Cosign Sign ──► GHCR push   │   │
+│  │      │              🛑CRITICAL=BLOCK     (keyless)                   │   │
+│  │      │                                     │                         │   │
+│  │      └── SBOM + Provenance ────────────────┘                         │   │
+│  │                                      SLSA Attestation                │   │
+│  └──────────────────────────────────────────────────────────────────────┘   │
+│                      │                                                       │
+│  Stage 5: Update manifest + git push (GitOps trigger)                       │
+└──────────────────────┬──────────────────────────────────────────────────────┘
+                       ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                         ArgoCD (GitOps)                                      │
+│                                                                              │
+│   Watches: main branch → deploy/ path                                       │
+│   Auto-sync: ✅   Self-heal: ✅   Prune: ✅                                │
+│                                                                              │
+│   Drift (kubectl edit) → auto-reverted within ~30 seconds                   │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The setup script installs Sealed Secrets, Kyverno, and ingress NGINX before
-workloads. The demo builds the local image, loads it into kind, applies the
-local overlay, waits for both deployments, prints hardened pod settings, and
-proves that Kyverno rejects `nginx:latest`.
+---
 
-To introduce real local secrets without creating a plaintext file:
+## Security Gates — Fail Policies
 
-```sh
-cd deploy
-./scripts/create-sealed-secret.sh
-kubectl apply -k ../local-demo
+Every gate has a clear, documented fail policy:
+
+| # | Gate | Tool | Action | Rationale |
+|---|------|------|--------|-----------|
+| 1 | **SAST** | Semgrep | ⚠️ **Warn only** | Code pattern findings need human review; auto-blocking causes false positive fatigue |
+| 2 | **Secrets** | Gitleaks | 🛑 **Hard block** | A leaked secret is an immediate compromise — zero tolerance |
+| 3 | **Dependency CVEs** | Trivy FS | 🛑 **Hard block** (CRITICAL) | Known exploitable vulnerabilities in dependencies must not ship |
+| 4 | **Image CVEs** | Trivy Image | 🛑 **Hard block** (CRITICAL) | OS-level vulnerabilities in the final image |
+| 5 | **Image Signing** | Cosign keyless | 🛑 **Hard block** | Unsigned images cannot prove provenance |
+| 6 | **Provenance** | SLSA attestation | 🛑 **Hard block** | Proves the image was built by this specific workflow in this repo |
+
+### Handling CVEs With No Fix Yet
+
+When a vulnerability exists in a base OS package with no upstream fix:
+
+1. **Document it** in `.trivyignore` with the CVE ID, package name, and reason
+2. **Set severity thresholds** — only CRITICAL blocks; HIGH generates warnings
+3. **Review weekly** — remove entries when upstream releases a fix
+4. **Track risk** — unfixable CVEs are logged in `fail-policies.md` with compensating controls
+
+---
+
+## Design Decisions & Trade-Offs
+
+### Why Cosign Keyless Over Key-Based Signing?
+
+| Factor | Keyless (Chose ✅) | Key-Based |
+|--------|-------------------|-----------|
+| Key management | None — bound to GitHub OIDC | Must store/rotate private key |
+| Key leak risk | Impossible — no key exists | Leaked key = anyone can sign |
+| Verification | Anyone can verify (public Rekor log) | Need to distribute public key |
+| Identity | Proves "built by this GitHub workflow" | Proves "someone with the key signed it" |
+
+**Trade-off:** Keyless requires connectivity to Sigstore's public infrastructure. For air-gapped environments, key-based would be necessary.
+
+### Why ArgoCD Over Flux?
+
+| Factor | ArgoCD (Chose ✅) | Flux |
+|--------|-------------------|------|
+| UI | Rich web UI for drift visualization | CLI-only |
+| Drift detection | Visual diff in UI | Requires CLI/API queries |
+| Learning curve | Easier for demo/presentation | More GitOps-native |
+| Resource footprint | Heavier (~500MB RAM) | Lighter (~200MB RAM) |
+
+**Trade-off:** ArgoCD uses more resources, but its UI makes drift detection + self-heal much easier to demonstrate and screenshot for this assessment.
+
+### Why SARIF Upload?
+
+SARIF (Static Analysis Results Interchange Format) sends scanner findings to GitHub's **Security tab**, giving:
+- **Unified view** — Semgrep, Gitleaks, Trivy all in one place
+- **PR annotations** — developers see findings inline during code review
+- **State tracking** — GitHub tracks new, fixed, and reopened findings across commits
+
+### Why Separate Trivy Scans (Report vs. Block)?
+
+We run Trivy **twice** on the image:
+1. **Report scan** (`exit-code: 0`) — generates a full SARIF report with ALL severities for the Security tab
+2. **Block scan** (`exit-code: 1`, `severity: CRITICAL`) — fails the pipeline only on CRITICAL CVEs
+
+This avoids the problem where a HIGH-severity OS CVE with no fix blocks every deployment indefinitely.
+
+---
+
+## File Structure
+
+```
+task-2/ledger-api-assignment/
+├── README.md                          ← This file
+├── fail-policies.md                   ← Detailed gate fail policy rationale
+├── .trivyignore                       ← Documented CVE exceptions
+├── .gitleaks.toml                     ← False-positive tuning
+├── app/
+│   ├── Dockerfile                     ← Updated base image (python:3.12-slim-bookworm)
+│   ├── app.py                         ← Application code
+│   └── requirements.txt              ← Pinned dependencies
+├── argocd/
+│   ├── application.yaml               ← ArgoCD Application (auto-sync + self-heal)
+│   ├── project.yaml                   ← ArgoCD Project (least-privilege scoping)
+│   ├── install.sh                     ← One-shot ArgoCD installation
+│   ├── demo-drift.sh                  ← Drift detection + self-heal demo
+│   └── verify-image.sh               ← Cosign signature verification
+└── deploy/
+    ├── deployment.yaml                ← K8s deployment (image digest updated by CI)
+    ├── policies/
+    │   └── verify-image-signature.yaml ← Kyverno: enforce signed images
+    └── rollout-canary.yaml            ← Bonus: Argo Rollouts canary strategy
+
+.github/workflows/
+└── secure-pipeline.yml                ← Full 5-stage secure pipeline
 ```
 
-Do not commit terminal screenshots containing secret input or unsealed Secret
-manifests. The committed bootstrap SealedSecret is intentionally empty and
-creates an empty Secret only for the health-demo path.
+---
 
-## Validate before applying
+## How to Run
 
-```sh
-kubectl kustomize deploy > /tmp/task1-rendered.yaml
-kubectl apply --dry-run=client -k deploy
+### The Pipeline (Automatic)
+```bash
+# Push to main → triggers the full pipeline automatically
+git add .
+git commit -m "feat: secure pipeline"
+git push origin main
+
+# View results: GitHub → Actions tab → secure-pipeline
+# Security findings: GitHub → Security tab → Code scanning alerts
 ```
 
-After the cluster demo, save the genuine outputs described in
-[`deploy/evidence/README.md`](deploy/evidence/README.md). They are intentionally
-not pre-created: evidence must reflect your actual cluster and policy version.
+### ArgoCD (Local Cluster)
+```bash
+# Install ArgoCD on your kind cluster
+chmod +x argocd/install.sh
+./argocd/install.sh
 
-## Deliverable status
+# Access ArgoCD UI
+kubectl port-forward svc/argocd-server -n argocd 8443:443
+# Open: https://localhost:8443
 
-- [x] Hardened, multi-stage non-root Dockerfile with a pinned base image
-- [x] Hardened ledger and reporting workload manifests
-- [x] Sealed Secrets manifest and safe runtime sealing workflow
-- [x] Four Kyverno policies
-- [x] Developer, operator, and admin RBAC personas
-- [x] Restricted Pod Security Standards namespace and ingress
-- [x] kind setup and end-to-end demo scripts
-- [x] Architecture diagram and Task 1 documentation
-- [ ] Runtime screenshots — generate with `scripts/demo.sh`
+# Demo drift detection + self-heal
+chmod +x argocd/demo-drift.sh
+./argocd/demo-drift.sh
+```
+
+### Verify Image Signature
+```bash
+cosign verify \
+  --certificate-identity-regexp="https://github.com/HAREESH14/dodo-asignments" \
+  --certificate-oidc-issuer="https://token.actions.githubusercontent.com" \
+  ghcr.io/hareesh14/ledger-api:<sha>
+```
+
+---
+
+## Evidence (Screenshots)
+
+> **Note:** Add your screenshots to the `images/` folder and link them here.
+
+<!-- Replace with your actual screenshot paths -->
+- [ ] GitHub Actions pipeline passing (all 5 stages green)
+- [ ] SARIF findings in GitHub Security tab
+- [ ] Cosign verify output (proving image was signed by this workflow)
+- [ ] ArgoCD UI showing synced application
+- [ ] Drift detection + self-heal demo
+
+---
+
+## Deliverable Checklist
+
+- [x] Full `secure-pipeline.yml` with 5 stages (SAST, secrets, deps, build+scan+sign, deploy)
+- [x] SARIF uploads to GitHub Security tab (Semgrep, Gitleaks, Trivy)
+- [x] Cosign keyless signing + SLSA provenance attestation
+- [x] Documented fail policies for each gate
+- [x] `.trivyignore` with CVE exception documentation
+- [x] ArgoCD Application + Project manifests
+- [x] Drift detection + self-heal demo script
+- [x] Cosign verify script
+- [x] **Bonus:** Canary rollout strategy (Argo Rollouts)
+- [x] **Bonus:** SARIF for all scanners

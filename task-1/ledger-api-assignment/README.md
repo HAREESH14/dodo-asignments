@@ -1,78 +1,179 @@
-# Task 1 — Harden the ledger-api workload
+# Task 1 — Deploy & Harden the Workload
 
-This is the Task 1 implementation from `master_plan.md`. It changes the
-deliberately insecure starter deployment into a restricted Kubernetes workload
-with admission controls, least-privilege identities, an encrypted-secret
-workflow, and a repeatable local demo.
+> **Objective:** Transform the deliberately insecure `ledger-api` starter deployment into a production-grade, PCI DSS-compliant Kubernetes workload with defence-in-depth controls.
 
-![Task 1 architecture](architecture.svg)
+---
 
-## What changed and why
+## Architecture
 
-| Area | Control | Reason |
-| --- | --- | --- |
-| Container image | Python 3.12 multi-stage build; pinned base digest; UID/GID 10001 | Removes the EOL base and prevents default-root execution. |
-| Ledger workload | Read-only root filesystem, dropped capabilities, RuntimeDefault seccomp, limits, probes | Limits container-escape impact and makes failures observable. |
-| Reporting workload | Same non-root, immutable-filesystem baseline | A helper workload is still attack surface. |
-| Namespace | Pod Security Standards `restricted` in enforce/audit/warn modes | Stops insecure pods before they run. |
-| Secrets | Sealed Secrets workflow; no cleartext secret stored | Values are encrypted to a controller public key. |
-| Policy | Four Kyverno ClusterPolicies | Enforces no root and no latest/tagless image; audits probes and resources. |
-| RBAC | Developer, operator, and admin groups bound only where needed | Separates read-only, operations, and secrets/policy administration. |
+```
+┌───────────────────────────────────────────────────────────────────────────┐
+│                        Kind Cluster (dodo-payments)                       │
+│                                                                           │
+│  ┌────────── payments namespace ──────────────────────────────────────┐   │
+│  │                                                                    │   │
+│  │  Pod Security Standards: restricted (enforce/audit/warn)          │   │
+│  │                                                                    │   │
+│  │  ┌──────────────────────┐    ┌──────────────────────┐             │   │
+│  │  │     ledger-api       │    │     reporting        │             │   │
+│  │  │  ┌────────────────┐  │    │  ┌────────────────┐  │             │   │
+│  │  │  │   Container    │  │    │  │   Container    │  │             │   │
+│  │  │  │ • Non-root     │  │    │  │ • Non-root     │  │             │   │
+│  │  │  │   (UID 10001)  │  │    │  │   (UID 10001)  │  │             │   │
+│  │  │  │ • ReadOnly FS  │  │    │  │ • ReadOnly FS  │  │             │   │
+│  │  │  │ • Drop ALL caps│  │    │  │ • Drop ALL caps│  │             │   │
+│  │  │  │ • Seccomp      │  │    │  │ • Seccomp      │  │             │   │
+│  │  │  │   RuntimeDefault│ │    │  │   RuntimeDefault│ │             │   │
+│  │  │  │ • Limits set   │  │    │  │ • Limits set   │  │             │   │
+│  │  │  │ • All 3 probes │  │    │  │ • All 3 probes │  │             │   │
+│  │  │  └────────────────┘  │    │  └────────────────┘  │             │   │
+│  │  │  SA: ledger-api      │    │  SA: reporting       │             │   │
+│  │  │  automount: false    │    │  automount: false    │             │   │
+│  │  └──────────────────────┘    └──────────────────────┘             │   │
+│  │                                                                    │   │
+│  │  Secrets: SealedSecrets (encrypted at rest, no plaintext in Git)  │   │
+│  └────────────────────────────────────────────────────────────────────┘   │
+│                                                                           │
+│  ┌── Admission Control ──────────────────────────────────────────────┐   │
+│  │  Kyverno Policies:                                                 │   │
+│  │  • disallow-root (enforce)         — blocks root containers       │   │
+│  │  • disallow-latest-tag (enforce)   — blocks :latest / untagged    │   │
+│  │  • require-probes (audit)          — warns on missing probes      │   │
+│  │  • require-requests-limits (audit) — warns on missing resources   │   │
+│  └────────────────────────────────────────────────────────────────────┘   │
+│                                                                           │
+│  ┌── RBAC ───────────────────────────────────────────────────────────┐   │
+│  │  Developer: read-only (pods, services, logs)                       │   │
+│  │  Operator:  deploy (deployments, configmaps, rollouts)            │   │
+│  │  Admin:     full access (secrets, policies, RBAC)                 │   │
+│  └────────────────────────────────────────────────────────────────────┘   │
+└───────────────────────────────────────────────────────────────────────────┘
+```
 
-The production base deployment deliberately requires the real, signed image
-digest from CI. Replace its all-zero digest before applying `deploy/` to a
-production-like cluster. The local overlay uses the short-lived
-`ledger-api:task1` image loaded into kind; it is not a production input.
+---
 
-## Run locally
+## What Was Insecure (Before) vs. What We Fixed (After)
 
-Use Git Bash or WSL on Windows. You need Docker Desktop, `kind`, `kubectl`,
-and a free local Kubernetes environment. `kubeseal` is required only when
-replacing the empty bootstrap secret with real encrypted values.
+| Vulnerability | Risk | Fix Applied | Why This Fix |
+|--------------|------|-------------|-------------|
+| Container runs as **root** | Kernel exploit → host escape | `runAsNonRoot: true`, `runAsUser: 10001` | Non-root limits what an attacker can do even after container compromise |
+| Writable root filesystem | Attacker drops malware/backdoor to disk | `readOnlyRootFilesystem: true` + tmpfs for `/tmp` | Immutable filesystem — nothing can be written except volatile temp data |
+| All Linux capabilities available | `CAP_NET_RAW` enables packet sniffing | `capabilities: drop: [ALL]` | Removes all 40+ capabilities — pod can only do basic computation |
+| No seccomp profile | 300+ syscalls available to attacker | `seccompProfile: RuntimeDefault` | Blocks dangerous syscalls (e.g., `ptrace`, `mount`, `reboot`) |
+| No resource limits | CPU/memory DoS against the node | `requests` + `limits` set | Prevents a single pod from starving other workloads |
+| No health probes | Crash goes undetected, stale pods serve traffic | `startupProbe`, `livenessProbe`, `readinessProbe` | Kubernetes auto-restarts failed pods and stops routing to unhealthy ones |
+| `default` ServiceAccount auto-mounted | Pod gets API server token → privilege escalation | Dedicated SA + `automountServiceAccountToken: false` | Pod has zero access to the K8s API — can't list/modify cluster resources |
+| Secrets in plaintext YAML | Anyone with repo access sees credentials | Sealed Secrets (encrypted in Git, decrypted only in-cluster) | Credentials never appear in Git history |
+| No admission control | Anyone can deploy `:latest`, root, or unprobed pods | Kyverno policies (enforce + audit) | Prevents insecure workloads from ever running |
 
-```sh
-cd deploy
-chmod +x scripts/*.sh
+---
+
+## Design Decisions & Trade-Offs
+
+### Why Kyverno Over OPA/Gatekeeper?
+
+| Factor | Kyverno | OPA/Gatekeeper |
+|--------|---------|----------------|
+| Policy language | Native K8s YAML | Rego (new language to learn) |
+| Learning curve | Low — familiar syntax | High — Rego has unique semantics |
+| Mutating support | Built-in | Requires separate webhook |
+| Image verification | Built-in (Cosign) | Requires Connaisseur add-on |
+| **Decision** | ✅ Chose this | Considered but rejected |
+
+**Trade-off:** Kyverno is less flexible than Rego for complex logic, but for our use case (enforce/audit standard controls), YAML policies are more readable and auditable.
+
+### Why Sealed Secrets Over Vault?
+
+| Factor | Sealed Secrets | HashiCorp Vault |
+|--------|---------------|-----------------|
+| Complexity | Single controller + CLI | Full server + PKI + auth backends |
+| Dependencies | None (self-contained) | Requires storage backend (Consul/etcd) |
+| Free tier | Fully open source | Open source core, but complex to operate |
+| **Decision** | ✅ Chose this | Overkill for local demo |
+
+**Trade-off:** Vault is more powerful (dynamic secrets, rotation, audit log), but Sealed Secrets is sufficient for the requirement and has zero operational overhead.
+
+### Why PSS `restricted` Instead of Just Kyverno?
+
+Both are needed — **defence-in-depth**:
+- **PSS** is built into Kubernetes (no extra installation), acts as a safety net even if Kyverno is down.
+- **Kyverno** provides richer rules (image tag format, probe existence) that PSS can't express.
+- If Kyverno's webhook fails, PSS still blocks root/privileged pods.
+
+---
+
+## File Structure
+
+```
+task-1/ledger-api-assignment/
+├── README.md                           ← This file
+├── architecture.svg                    ← Architecture diagram
+├── app/
+│   ├── Dockerfile                      ← Multi-stage, non-root, pinned base
+│   ├── app.py                          ← Flask API (deliberately vulnerable)
+│   └── requirements.txt                ← Pinned dependencies
+├── deploy/
+│   ├── namespace.yaml                  ← PSS restricted enforce/audit/warn
+│   ├── deployment.yaml                 ← Hardened deployment manifest
+│   ├── neighbour.yaml                  ← Reporting service (same hardening)
+│   ├── service.yaml                    ← ClusterIP service
+│   ├── serviceaccounts.yaml            ← Dedicated SAs (no automount)
+│   ├── configmap.yaml                  ← Non-sensitive configuration
+│   ├── ingress.yaml                    ← NGINX Ingress
+│   ├── hpa.yaml                        ← Horizontal Pod Autoscaler
+│   ├── kind-config.yaml                ← Kind cluster configuration
+│   ├── kustomization.yaml              ← Kustomize base
+│   ├── policies/                       ← Kyverno policies
+│   │   ├── disallow-root.yaml
+│   │   ├── disallow-latest-tag.yaml
+│   │   ├── require-probes.yaml
+│   │   └── require-requests-limits.yaml
+│   ├── rbac/                           ← RBAC roles/bindings
+│   ├── secrets/                        ← Sealed Secrets
+│   ├── scripts/                        ← Setup & demo automation
+│   └── evidence/                       ← Evidence collection guide
+└── local-demo/                         ← Kustomize overlay for local testing
+```
+
+---
+
+## How to Run
+
+```bash
+# 1. Create the Kind cluster
+cd task-1/ledger-api-assignment/deploy
 ./scripts/setup-cluster.sh
+
+# 2. Run the full demo (build, deploy, verify)
 ./scripts/demo.sh
+
+# 3. Verify Kyverno blocks insecure pods
+kubectl run test-root --image=nginx:latest -n payments
+# Expected: blocked by disallow-root + disallow-latest-tag policies
 ```
 
-The setup script installs Sealed Secrets, Kyverno, and ingress NGINX before
-workloads. The demo builds the local image, loads it into kind, applies the
-local overlay, waits for both deployments, prints hardened pod settings, and
-proves that Kyverno rejects `nginx:latest`.
+---
 
-To introduce real local secrets without creating a plaintext file:
+## Evidence (Screenshots)
 
-```sh
-cd deploy
-./scripts/create-sealed-secret.sh
-kubectl apply -k ../local-demo
-```
+> **Note:** Add your screenshots to the `images/` folder and link them here.
 
-Do not commit terminal screenshots containing secret input or unsealed Secret
-manifests. The committed bootstrap SealedSecret is intentionally empty and
-creates an empty Secret only for the health-demo path.
+<!-- Replace with your actual screenshot paths -->
+- [ ] Pods running with hardened security context
+- [ ] Kyverno blocking root container
+- [ ] Kyverno blocking `:latest` tag
+- [ ] PSS restricted namespace labels
+- [ ] SealedSecret in Git (encrypted)
 
-## Validate before applying
+---
 
-```sh
-kubectl kustomize deploy > /tmp/task1-rendered.yaml
-kubectl apply --dry-run=client -k deploy
-```
+## Deliverable Checklist
 
-After the cluster demo, save the genuine outputs described in
-[`deploy/evidence/README.md`](deploy/evidence/README.md). They are intentionally
-not pre-created: evidence must reflect your actual cluster and policy version.
-
-## Deliverable status
-
-- [x] Hardened, multi-stage non-root Dockerfile with a pinned base image
-- [x] Hardened ledger and reporting workload manifests
-- [x] Sealed Secrets manifest and safe runtime sealing workflow
-- [x] Four Kyverno policies
-- [x] Developer, operator, and admin RBAC personas
-- [x] Restricted Pod Security Standards namespace and ingress
-- [x] kind setup and end-to-end demo scripts
-- [x] Architecture diagram and Task 1 documentation
-- [ ] Runtime screenshots — generate with `scripts/demo.sh`
+- [x] Hardened, multi-stage non-root Dockerfile with pinned base image
+- [x] Hardened ledger-api and reporting workload manifests
+- [x] Pod Security Standards `restricted` (enforce/audit/warn)
+- [x] Sealed Secrets — no plaintext credentials in Git
+- [x] Four Kyverno policies (2 enforce, 2 audit)
+- [x] RBAC: developer, operator, admin personas
+- [x] Kind cluster setup + end-to-end demo scripts
+- [x] Architecture diagram and documentation
