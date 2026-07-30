@@ -178,14 +178,29 @@ cosign verify \
 
 ## Evidence (Screenshots)
 
-> **Note:** Add your screenshots to the `images/` folder and link them here.
+> **Instructions:** Place your screenshots in the `images/` folder at the repo root, then uncomment and update the paths below.
 
-<!-- Replace with your actual screenshot paths -->
-- [ ] GitHub Actions pipeline passing (all 5 stages green)
-- [ ] SARIF findings in GitHub Security tab
-- [ ] Cosign verify output (proving image was signed by this workflow)
-- [ ] ArgoCD UI showing synced application
-- [ ] Drift detection + self-heal demo
+<!-- 
+To add a screenshot, use this format:
+![Description](../../images/your-screenshot-name.png)
+
+The ../../images/ path goes up from task-2/ledger-api-assignment/ to the repo root images/ folder.
+-->
+
+### 1. GitHub Actions Pipeline — All Stages Passing
+<!-- ![Pipeline passing](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 2. SARIF Findings in GitHub Security Tab
+<!-- ![SARIF security tab](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 3. Cosign Verify Output (Image Signed by Workflow)
+<!-- ![Cosign verify](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 4. ArgoCD UI — Synced Application
+<!-- ![ArgoCD synced](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 5. Drift Detection + Self-Heal Demo
+<!-- ![Drift self-heal](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
 
 ---
 

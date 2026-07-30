@@ -156,14 +156,29 @@ kubectl run test-root --image=nginx:latest -n payments
 
 ## Evidence (Screenshots)
 
-> **Note:** Add your screenshots to the `images/` folder and link them here.
+> **Instructions:** Place your screenshots in the `images/` folder at the repo root, then uncomment and update the paths below.
 
-<!-- Replace with your actual screenshot paths -->
-- [ ] Pods running with hardened security context
-- [ ] Kyverno blocking root container
-- [ ] Kyverno blocking `:latest` tag
-- [ ] PSS restricted namespace labels
-- [ ] SealedSecret in Git (encrypted)
+<!-- 
+To add a screenshot, use this format:
+![Description](../../images/your-screenshot-name.png)
+
+The ../../images/ path goes up from task-1/ledger-api-assignment/ to the repo root images/ folder.
+-->
+
+### 1. Pods Running with Hardened Security Context
+<!-- ![Hardened pods](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 2. Kyverno Blocking Root Container
+<!-- ![Kyverno blocks root](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 3. Kyverno Blocking `:latest` Tag
+<!-- ![Kyverno blocks latest](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 4. PSS Restricted Namespace Labels
+<!-- ![PSS restricted](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 5. SealedSecret (Encrypted in Git)
+<!-- ![SealedSecret](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
 
 ---
 

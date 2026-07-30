@@ -212,17 +212,38 @@ kubectl exec deployment/attacker -c attacker -n payments -- \
 
 ## Evidence (Screenshots)
 
-> **Note:** Add your screenshots to the `images/` folder and link them here.
+> **Instructions:** Place your screenshots in the `images/` folder at the repo root, then uncomment and update the paths below.
 
-<!-- Replace with your actual screenshot paths -->
-- [ ] All pods with 2/2 containers (sidecar injected)
-- [ ] PeerAuthentication STRICT policies
-- [ ] AuthorizationPolicies listed
-- [ ] NetworkPolicies listed
-- [ ] ✅ reporting → ledger-api = 200 OK (authorised)
-- [ ] ❌ attacker → ledger-api = 403 Forbidden (denied)
-- [ ] ❌ plaintext pod → ledger-api = Connection Reset (mTLS block)
-- [ ] Workload certificates (istioctl proxy-config secret)
+<!-- 
+To add a screenshot, use this format:
+![Description](../../images/your-screenshot-name.png)
+
+The ../../images/ path goes up from task-3/ledger-api-assignment/ to the repo root images/ folder.
+-->
+
+### 1. All Pods with 2/2 Containers (Sidecar Injected)
+<!-- ![Pods 2/2](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 2. PeerAuthentication STRICT Policies
+<!-- ![PeerAuth STRICT](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 3. AuthorizationPolicies Listed
+<!-- ![AuthzPolicies](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 4. NetworkPolicies Listed
+<!-- ![NetworkPolicies](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 5. ✅ Authorised Call — reporting → ledger-api = 200 OK
+<!-- ![Authorised 200](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 6. ❌ Unauthorised Call — attacker → ledger-api = 403 Forbidden
+<!-- ![Unauthorised 403](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 7. ❌ Plaintext Call — Connection Reset (mTLS Block)
+<!-- ![mTLS block](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+
+### 8. Workload Certificates (istioctl proxy-config secret)
+<!-- ![Workload certs](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
 
 ---
 

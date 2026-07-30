@@ -11,29 +11,25 @@
 
 This repository demonstrates a **defence-in-depth security posture** for the `ledger-api` microservice — a PCI DSS-scoped payment processing workload handling transactions across 190+ countries. The work is structured across four tasks, each building on the previous:
 
-```mermaid
-graph LR
-    T1["Task 1<br/>Harden Workload"]
-    T2["Task 2<br/>Secure Pipeline"]
-    T3["Task 3<br/>Zero-Trust Mesh"]
-    T4["Task 4<br/>Recon & Pen Test"]
-
-    T1 -->|"signed image"| T2
-    T2 -->|"verified deploy"| T3
-    T3 -->|"attack surface"| T4
-
-    style T1 fill:#1a73e8,color:#fff
-    style T2 fill:#34a853,color:#fff
-    style T3 fill:#ea4335,color:#fff
-    style T4 fill:#fbbc04,color:#000
+```
+    ┌────────────┐     ┌────────────┐     ┌────────────┐     ┌────────────┐
+    │  Task 1    │────►│  Task 2    │────►│  Task 3    │────►│  Task 4    │
+    │  Harden    │     │  Secure    │     │  Zero-Trust│     │  Recon &   │
+    │  Workload  │     │  Pipeline  │     │  Mesh      │     │  Pen Test  │
+    └────────────┘     └────────────┘     └────────────┘     └────────────┘
+     signed image ──►  verified deploy ──► attack surface ──► security audit
 ```
 
-| Task | What It Does | Key Deliverable |
-|------|-------------|-----------------|
-| [**Task 1**](task-1/ledger-api-assignment/README.md) | Harden the workload — non-root, read-only FS, Kyverno policies, PSS restricted | Production-grade K8s deployment |
-| [**Task 2**](task-2/ledger-api-assignment/README.md) | Secure CI/CD — SAST, secrets, CVE scan, Cosign signing, SLSA provenance | GitHub Actions pipeline + ArgoCD GitOps |
-| [**Task 3**](task-3/ledger-api-assignment/README.md) | Zero-trust mesh — Istio mTLS STRICT, SPIFFE-based AuthzPolicy, NetworkPolicy | Identity-based access control |
-| [**Task 4**](task-4/README.md) | Recon & pen test — passive OSINT on dodopayments.tech + OWASP audit on ledger-api | Professional security assessment report |
+---
+
+## 📂 Task Index
+
+| # | Task | Description | README |
+|---|------|-------------|--------|
+| 1 | **Deploy & Harden the Workload** | Non-root, read-only FS, Kyverno policies, PSS restricted, Sealed Secrets, RBAC | [📄 Task 1 README](./task-1/ledger-api-assignment/README.md) |
+| 2 | **Secure CI/CD Pipeline & Supply Chain** | SAST, secrets scan, CVE scan, Cosign keyless signing, SLSA provenance, ArgoCD GitOps | [📄 Task 2 README](./task-2/ledger-api-assignment/README.md) |
+| 3 | **Service Mesh & Zero-Trust (Istio)** | Istio mTLS STRICT, SPIFFE-based AuthorizationPolicy, NetworkPolicy defence-in-depth | [📄 Task 3 README](./task-3/ledger-api-assignment/README.md) |
+| 4 | **Reconnaissance & Penetration Testing** | Passive OSINT on dodopayments.tech, OWASP Top 10 audit on ledger-api | [📄 Task 4 README](./task-4/README.md) |
 
 ---
 
@@ -89,14 +85,14 @@ Every control in this repository was chosen to address a **specific threat**, no
 
 | Threat | Impact | Control | Task |
 |--------|--------|---------|------|
-| Container breakout via root | Kernel exploit → host takeover | Non-root UID, `readOnlyRootFilesystem`, capabilities dropped | 1 |
-| Privileged pod deployed by rogue dev | Cluster compromise | Kyverno `enforce` policy + PSS `restricted` | 1 |
-| Malicious dependency (supply chain) | Backdoor in production | Trivy FS scan + SBOM + Cosign signature | 2 |
-| Leaked secret in Git history | Credential theft | Gitleaks hard-block + Sealed Secrets at runtime | 1, 2 |
-| Drift from Git state (kubectl edit) | Undocumented change, audit gap | ArgoCD self-heal + auto-sync | 2 |
-| Lateral movement after pod compromise | Access to payment data | Istio AuthorizationPolicy (SPIFFE) + NetworkPolicy | 3 |
-| Eavesdropping on service-to-service traffic | Card data interception | mTLS STRICT (automatic, no app changes) | 3 |
-| Unknown attack surface | Exploitable endpoints | Passive recon + OWASP pen test | 4 |
+| Container breakout via root | Kernel exploit → host takeover | Non-root UID, `readOnlyRootFilesystem`, capabilities dropped | [Task 1](./task-1/ledger-api-assignment/README.md) |
+| Privileged pod deployed by rogue dev | Cluster compromise | Kyverno `enforce` policy + PSS `restricted` | [Task 1](./task-1/ledger-api-assignment/README.md) |
+| Malicious dependency (supply chain) | Backdoor in production | Trivy FS scan + SBOM + Cosign signature | [Task 2](./task-2/ledger-api-assignment/README.md) |
+| Leaked secret in Git history | Credential theft | Gitleaks hard-block + Sealed Secrets at runtime | [Task 1](./task-1/ledger-api-assignment/README.md), [Task 2](./task-2/ledger-api-assignment/README.md) |
+| Drift from Git state (kubectl edit) | Undocumented change, audit gap | ArgoCD self-heal + auto-sync | [Task 2](./task-2/ledger-api-assignment/README.md) |
+| Lateral movement after pod compromise | Access to payment data | Istio AuthorizationPolicy (SPIFFE) + NetworkPolicy | [Task 3](./task-3/ledger-api-assignment/README.md) |
+| Eavesdropping on service-to-service traffic | Card data interception | mTLS STRICT (automatic, no app changes) | [Task 3](./task-3/ledger-api-assignment/README.md) |
+| Unknown attack surface | Exploitable endpoints | Passive recon + OWASP pen test | [Task 4](./task-4/README.md) |
 
 ---
 
@@ -111,6 +107,8 @@ Every control in this repository was chosen to address a **specific threat**, no
 | **Istio CNI plugin** over init-container | Default Istio uses init container needing NET_ADMIN + root | CNI runs at node level — pod never needs elevated privileges. Compatible with PSS |
 | **Defence-in-depth** (NetworkPolicy + Istio) | Could rely on Istio alone | NetworkPolicy catches pre-injection traffic, UDP, and control-plane bypass |
 
+> Detailed rationale for each decision is documented in the respective task README (linked above).
+
 ---
 
 ## Repository Structure
@@ -120,35 +118,30 @@ Every control in this repository was chosen to address a **specific threat**, no
 ├── README.md                              ← This file (top-level summary)
 ├── .github/workflows/
 │   └── secure-pipeline.yml                ← GitHub Actions CI/CD (Task 2)
+├── images/                                ← Shared evidence screenshots
 │
 ├── task-1/ledger-api-assignment/          ← Workload hardening
 │   ├── README.md                          ← Task 1 approach & design
 │   ├── app/                               ← Multi-stage Dockerfile
-│   ├── deploy/                            ← K8s manifests, policies, RBAC
-│   └── images/                            ← Screenshots (linked in README)
+│   └── deploy/                            ← K8s manifests, policies, RBAC
 │
 ├── task-2/ledger-api-assignment/          ← Secure CI/CD & supply chain
 │   ├── README.md                          ← Task 2 approach & design
 │   ├── argocd/                            ← ArgoCD manifests + demo scripts
-│   ├── app/                               ← Patched Dockerfile
-│   └── images/                            ← Screenshots (linked in README)
+│   └── app/                               ← Patched Dockerfile
 │
 ├── task-3/ledger-api-assignment/          ← Service mesh & zero-trust
 │   ├── README.md                          ← Task 3 approach & design
 │   ├── istio/                             ← PeerAuth, AuthzPolicy, Gateway
 │   ├── network-policies/                  ← L3/L4 defence-in-depth
 │   ├── deploy/                            ← Mesh-injected workloads
-│   ├── scripts/                           ← Demo scripts (mTLS, authz, netpol)
-│   ├── certificates.md                    ← Certificate lifecycle explanation
-│   └── images/                            ← Screenshots (linked in README)
+│   ├── scripts/                           ← Demo scripts
+│   └── certificates.md                    ← Certificate lifecycle explanation
 │
-├── task-4/                                ← Reconnaissance & pen test
-│   ├── README.md                          ← Task 4 approach & design
-│   ├── recon/                             ← Passive OSINT findings
-│   ├── pentest/                           ← OWASP vulnerability assessment
-│   └── images/                            ← Screenshots (linked in README)
-│
-└── images/                                ← Shared evidence screenshots
+└── task-4/                                ← Reconnaissance & pen test
+    ├── README.md                          ← Task 4 approach & design
+    ├── recon/                             ← Passive OSINT findings
+    └── pentest/                           ← OWASP vulnerability assessment
 ```
 
 ---
@@ -157,7 +150,6 @@ Every control in this repository was chosen to address a **specific threat**, no
 
 ### Prerequisites (all free)
 ```bash
-# Required tools
 docker --version          # Docker Desktop
 kind --version            # Kubernetes in Docker
 kubectl version --client  # Kubernetes CLI
@@ -172,29 +164,27 @@ cd dodo-asignments
 
 # 2. Task 1 — Create cluster + deploy hardened workload
 cd task-1/ledger-api-assignment/deploy
-./scripts/setup-cluster.sh
-./scripts/demo.sh
+./scripts/setup-cluster.sh && ./scripts/demo.sh
 
 # 3. Task 2 — Pipeline runs automatically on git push
 git push origin main
-# Then visit: GitHub → Actions tab → secure-pipeline
+# View: GitHub → Actions tab → secure-pipeline
 
 # 4. Task 3 — Install Istio + apply zero-trust policies
-cd task-3/ledger-api-assignment
 istioctl install --set profile=demo --set components.cni.enabled=true -y
 kubectl label namespace payments istio-injection=enabled --overwrite
 kubectl rollout restart deployment -n payments
-kubectl apply -f istio/ -f network-policies/
+kubectl apply -f task-3/ledger-api-assignment/istio/
+kubectl apply -f task-3/ledger-api-assignment/network-policies/
 
-# 5. Task 4 — Review recon report + run pen test commands
-# See task-4/README.md for detailed steps
+# 5. Task 4 — See task-4/README.md for detailed steps
 ```
 
 ---
 
 ## Evidence
 
-Each task folder contains an `images/` directory with screenshots proving every control works. Screenshots are referenced inline in each task's README.
+Each task README contains an **Evidence** section with screenshot placeholders. All screenshots are stored in the `images/` directory and linked inline.
 
 ---
 
