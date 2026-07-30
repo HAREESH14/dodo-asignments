@@ -17,7 +17,7 @@ spec:
   project: payments   # Scoped project (see project.yaml)
 
   source:
-    repoURL: https://github.com/HAREESH14/ledger-api-assignment
+    repoURL: https://github.com/HAREESH14/dodo-asignments/
     targetRevision: main
     path: deploy       # Points to the Kustomize root (deploy/kustomization.yaml)
 

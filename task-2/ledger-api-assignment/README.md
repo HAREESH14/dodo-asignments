@@ -5,41 +5,8 @@
 ---
 
 ## Architecture
+![Alt text](./image2.png)
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                        GitHub Actions Pipeline                               │
-│                                                                              │
-│  Stage 1-3 (Parallel Security Gates)                                        │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐                                  │
-│  │  SAST    │  │ Secrets  │  │  Deps    │                                  │
-│  │ Semgrep  │  │ Gitleaks │  │  Trivy   │                                  │
-│  │  ⚠️WARN  │  │ 🛑BLOCK  │  │ 🛑BLOCK  │                                  │
-│  └────┬─────┘  └────┬─────┘  └────┬─────┘                                  │
-│       │              │              │         SARIF → GitHub Security Tab    │
-│       └──────────────┼──────────────┘                                       │
-│                      ▼                                                       │
-│  Stage 4: Build → Scan → Sign → Push                                       │
-│  ┌──────────────────────────────────────────────────────────────────────┐   │
-│  │  docker build ──► Trivy Image Scan ──► Cosign Sign ──► GHCR push   │   │
-│  │      │              🛑CRITICAL=BLOCK     (keyless)                   │   │
-│  │      │                                     │                         │   │
-│  │      └── SBOM + Provenance ────────────────┘                         │   │
-│  │                                      SLSA Attestation                │   │
-│  └──────────────────────────────────────────────────────────────────────┘   │
-│                      │                                                       │
-│  Stage 5: Update manifest + git push (GitOps trigger)                       │
-└──────────────────────┬──────────────────────────────────────────────────────┘
-                       ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         ArgoCD (GitOps)                                      │
-│                                                                              │
-│   Watches: main branch → deploy/ path                                       │
-│   Auto-sync: ✅   Self-heal: ✅   Prune: ✅                                │
-│                                                                              │
-│   Drift (kubectl edit) → auto-reverted within ~30 seconds                   │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
 
 ---
 
@@ -188,19 +155,19 @@ The ../../images/ path goes up from task-2/ledger-api-assignment/ to the repo ro
 -->
 
 ### 1. GitHub Actions Pipeline — All Stages Passing
-<!-- ![Pipeline passing](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![Pipeline passing](../../images/task2_ci%20checks.jpeg)
 
 ### 2. SARIF Findings in GitHub Security Tab
-<!-- ![SARIF security tab](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![SARIF security tab](../../images/task2_ci%20checks.jpeg)
 
 ### 3. Cosign Verify Output (Image Signed by Workflow)
-<!-- ![Cosign verify](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![Cosign verify](../../images/task2_ci%20checks.jpeg)
 
 ### 4. ArgoCD UI — Synced Application
-<!-- ![ArgoCD synced](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![ArgoCD synced](../../images/argocd.png)
 
 ### 5. Drift Detection + Self-Heal Demo
-<!-- ![Drift self-heal](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![Drift self-heal](../../images/argocd2.png)
 
 ---
 

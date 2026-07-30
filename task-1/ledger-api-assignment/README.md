@@ -5,50 +5,9 @@
 ---
 
 ## Architecture
+![Alt text](./architecture.svg)
+![Alt text](./image1.png)
 
-```
-┌───────────────────────────────────────────────────────────────────────────┐
-│                        Kind Cluster (dodo-payments)                       │
-│                                                                           │
-│  ┌────────── payments namespace ──────────────────────────────────────┐   │
-│  │                                                                    │   │
-│  │  Pod Security Standards: restricted (enforce/audit/warn)          │   │
-│  │                                                                    │   │
-│  │  ┌──────────────────────┐    ┌──────────────────────┐             │   │
-│  │  │     ledger-api       │    │     reporting        │             │   │
-│  │  │  ┌────────────────┐  │    │  ┌────────────────┐  │             │   │
-│  │  │  │   Container    │  │    │  │   Container    │  │             │   │
-│  │  │  │ • Non-root     │  │    │  │ • Non-root     │  │             │   │
-│  │  │  │   (UID 10001)  │  │    │  │   (UID 10001)  │  │             │   │
-│  │  │  │ • ReadOnly FS  │  │    │  │ • ReadOnly FS  │  │             │   │
-│  │  │  │ • Drop ALL caps│  │    │  │ • Drop ALL caps│  │             │   │
-│  │  │  │ • Seccomp      │  │    │  │ • Seccomp      │  │             │   │
-│  │  │  │   RuntimeDefault│ │    │  │   RuntimeDefault│ │             │   │
-│  │  │  │ • Limits set   │  │    │  │ • Limits set   │  │             │   │
-│  │  │  │ • All 3 probes │  │    │  │ • All 3 probes │  │             │   │
-│  │  │  └────────────────┘  │    │  └────────────────┘  │             │   │
-│  │  │  SA: ledger-api      │    │  SA: reporting       │             │   │
-│  │  │  automount: false    │    │  automount: false    │             │   │
-│  │  └──────────────────────┘    └──────────────────────┘             │   │
-│  │                                                                    │   │
-│  │  Secrets: SealedSecrets (encrypted at rest, no plaintext in Git)  │   │
-│  └────────────────────────────────────────────────────────────────────┘   │
-│                                                                           │
-│  ┌── Admission Control ──────────────────────────────────────────────┐   │
-│  │  Kyverno Policies:                                                 │   │
-│  │  • disallow-root (enforce)         — blocks root containers       │   │
-│  │  • disallow-latest-tag (enforce)   — blocks :latest / untagged    │   │
-│  │  • require-probes (audit)          — warns on missing probes      │   │
-│  │  • require-requests-limits (audit) — warns on missing resources   │   │
-│  └────────────────────────────────────────────────────────────────────┘   │
-│                                                                           │
-│  ┌── RBAC ───────────────────────────────────────────────────────────┐   │
-│  │  Developer: read-only (pods, services, logs)                       │   │
-│  │  Operator:  deploy (deployments, configmaps, rollouts)            │   │
-│  │  Admin:     full access (secrets, policies, RBAC)                 │   │
-│  └────────────────────────────────────────────────────────────────────┘   │
-└───────────────────────────────────────────────────────────────────────────┘
-```
 
 ---
 
@@ -166,19 +125,19 @@ The ../../images/ path goes up from task-1/ledger-api-assignment/ to the repo ro
 -->
 
 ### 1. Pods Running with Hardened Security Context
-<!-- ![Hardened pods](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![Hardened pods](../../images/task1_demo1.png)
 
 ### 2. Kyverno Blocking Root Container
-<!-- ![Kyverno blocks root](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![Kyverno blocks root](../../images/task1_demo1.png)
 
 ### 3. Kyverno Blocking `:latest` Tag
-<!-- ![Kyverno blocks latest](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![Kyverno blocks latest](../../images/task1_demo1.png)
 
 ### 4. PSS Restricted Namespace Labels
-<!-- ![PSS restricted](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![PSS restricted](../../images/task1_setup_cluster.png)
 
 ### 5. SealedSecret (Encrypted in Git)
-<!-- ![SealedSecret](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![SealedSecret](../../images/task1_setup_cluster.png)
 
 ---
 

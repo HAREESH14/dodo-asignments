@@ -11,7 +11,7 @@ spec:
   description: "Dodo Payments — secure workload project"
   # Only allow sourcing from our specific repo
   sourceRepos:
-    - "https://github.com/HAREESH14/ledger-api-assignment"
+    - "https://github.com/HAREESH14/dodo-asignments/"
   # Only allow deploying to the payments namespace
   destinations:
     - namespace: payments

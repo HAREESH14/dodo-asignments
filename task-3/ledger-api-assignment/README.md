@@ -6,50 +6,8 @@
 
 ## Architecture
 
-```
-┌────────────────────────────────────────────────────────────────────────────┐
-│                    Istio Service Mesh (mTLS STRICT)                        │
-│                                                                            │
-│  ┌──── istio-system ──────────────────────────────────────────────────┐   │
-│  │  istiod (CA)  ·  ingress-gw  ·  egress-gw  ·  CNI DaemonSet     │   │
-│  │  Issues SPIFFE certs  ·  Rotates every 24h  ·  No app changes    │   │
-│  └────────────────────────────────────────────────────────────────────┘   │
-│                                                                            │
-│  ┌──── payments namespace (Cardholder Data Environment) ─────────────┐   │
-│  │                                                                    │   │
-│  │  Namespace labels:                                                │   │
-│  │  • istio-injection: enabled (automatic sidecar)                   │   │
-│  │  • pod-security: baseline (enforce) / restricted (audit+warn)     │   │
-│  │                                                                    │   │
-│  │  ┌─────────────┐    mTLS + SPIFFE     ┌─────────────┐            │   │
-│  │  │ ledger-api  │◄════════════════════►│  reporting  │            │   │
-│  │  │ (2/2 pods)  │    ✅ 200 OK         │ (2/2 pods)  │            │   │
-│  │  │ SA: ledger  │    Identity:          │ SA: report  │            │   │
-│  │  │    -api     │    spiffe://cluster   │    -ing     │            │   │
-│  │  └──────┬──────┘    .local/ns/pay/     └─────────────┘            │   │
-│  │         │            sa/reporting                                  │   │
-│  │         │                                                          │   │
-│  │         │ ❌ 403 RBAC: access denied                              │   │
-│  │  ┌──────┴──────┐                                                  │   │
-│  │  │  attacker   │  Identity: spiffe://cluster.local/ns/pay/       │   │
-│  │  │ (2/2 pods)  │  sa/attacker  ← NOT in AuthorizationPolicy      │   │
-│  │  │ SA: attacker│                                                  │   │
-│  │  └─────────────┘                                                  │   │
-│  │                                                                    │   │
-│  │  ❌ Connection Reset (exit code 56)                               │   │
-│  │  ┌─────────────┐                                                  │   │
-│  │  │ plaintext   │  No sidecar → no certificate → mTLS STRICT     │   │
-│  │  │ test pod    │  refuses the connection entirely                 │   │
-│  │  │ (default ns)│                                                  │   │
-│  │  └─────────────┘                                                  │   │
-│  └────────────────────────────────────────────────────────────────────┘   │
-│                                                                            │
-│  ┌──── Kubernetes NetworkPolicy (L3/L4 defence-in-depth) ────────────┐   │
-│  │  Default-deny ingress + egress                                     │   │
-│  │  Explicit allows: reporting→ledger:8080, DNS:53, istiod:15012     │   │
-│  └────────────────────────────────────────────────────────────────────┘   │
-└────────────────────────────────────────────────────────────────────────────┘
-```
+![Alt text](./image3.png)
+
 
 ---
 
@@ -236,7 +194,7 @@ reporting-845b6f87c4-rdtv4    2/2     Running   0          8m
 
 **What this proves:** Every pod has an Envoy sidecar injected. All traffic is now intercepted by the sidecar for mTLS encryption and policy enforcement — the application code doesn't need any changes.
 
-<!-- ![Pods 2/2](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![Pods 2/2](../../images/pods.png)
 
 ---
 
@@ -255,7 +213,7 @@ payments       payments-strict-mtls   STRICT   5m
 
 **What this proves:** mTLS is enforced at two levels (mesh-wide + namespace) — any plaintext communication is refused. This is defence-in-depth: even if someone removes the namespace policy, the mesh-wide policy still enforces STRICT.
 
-<!-- ![PeerAuth STRICT](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![PeerAuth STRICT](../../images/task3_peerauth.png)
 
 ---
 
@@ -275,7 +233,7 @@ deny-all                             2m
 
 **What this proves:** A default-deny policy blocks ALL traffic. Only two explicit ALLOW policies exist — one for `reporting` (internal) and one for the ingress gateway (external). Everything else is denied.
 
-<!-- ![AuthzPolicies](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![AuthzPolicies](../../images/task3_authoirzationplocies.png)
 
 ---
 
@@ -301,7 +259,7 @@ default-deny-ingress               <none>           36s
 
 **What this proves:** Default-deny blocks all traffic at the network layer (L3/L4). Only specific pod-to-pod communication is explicitly allowed. This works underneath Istio as a second layer of protection.
 
-<!-- ![NetworkPolicies](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![NetworkPolicies](../../images/task3_networkpolicies.png)
 
 ---
 
@@ -328,7 +286,7 @@ content-type: application/json
 2. Its SPIFFE identity (`sa/reporting`) is listed in the AuthorizationPolicy
 3. The NetworkPolicy allows `reporting` → `ledger-api:8080`
 
-<!-- ![Authorised 200](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![Authorised 200](../../images/Screenshot%202026-07-29%20231000.png)
 
 ---
 
@@ -357,7 +315,7 @@ RBAC: access denied
 
 ...it is **still blocked** because its cryptographic identity (`spiffe://cluster.local/ns/payments/sa/attacker`) is not in the AuthorizationPolicy. This is **identity-based access control** — not IP-based.
 
-<!-- ![Unauthorised 403](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![Unauthorised 403](../../images/rabc_access_deined.png)
 
 ---
 
@@ -389,7 +347,7 @@ command terminated with exit code 56
 
 **What this proves:** A pod without an Istio sidecar sends **plaintext HTTP** — but `ledger-api`'s sidecar requires **mTLS**. The connection is **reset** because the client can't present a valid X.509 certificate. This prevents any rogue/non-mesh pod from communicating with payment services.
 
-<!-- ![mTLS block](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![mTLS block](../../images/task3_plaintext_test_Exec.png)
 
 ---
 
@@ -413,7 +371,7 @@ ROOTCA          CA           ACTIVE   true         7ab7fb92...     2036-07-26T11
 
 See [certificates.md](certificates.md) for the full certificate lifecycle explanation.
 
-<!-- ![Workload certs](../../images/REPLACE_WITH_YOUR_SCREENSHOT.png) -->
+![Workload certs](../../images/task3.png)
 
 ---
 

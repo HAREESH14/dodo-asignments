@@ -29,53 +29,13 @@ This repository demonstrates a **defence-in-depth security posture** for the `le
 | 1 | **Deploy & Harden the Workload** | Non-root, read-only FS, Kyverno policies, PSS restricted, Sealed Secrets, RBAC | [📄 Task 1 README](./task-1/ledger-api-assignment/README.md) |
 | 2 | **Secure CI/CD Pipeline & Supply Chain** | SAST, secrets scan, CVE scan, Cosign keyless signing, SLSA provenance, ArgoCD GitOps | [📄 Task 2 README](./task-2/ledger-api-assignment/README.md) |
 | 3 | **Service Mesh & Zero-Trust (Istio)** | Istio mTLS STRICT, SPIFFE-based AuthorizationPolicy, NetworkPolicy defence-in-depth | [📄 Task 3 README](./task-3/ledger-api-assignment/README.md) |
-| 4 | **Reconnaissance & Penetration Testing** | Passive OSINT on dodopayments.tech, OWASP Top 10 audit on ledger-api | [📄 Task 4 README](./task-4/README.md) |
+<!-- | 4 | **Reconnaissance & Penetration Testing** | Passive OSINT on dodopayments.tech, OWASP Top 10 audit on ledger-api | [📄 Task 4 README](./task-4/README.md) | -->
 
 ---
 
 ## Architecture Overview
+![Alt text](./image.png)
 
-```
-┌─────────────────────────────────────────────────────────────────────────────────┐
-│                            Developer Workflow                                   │
-│                                                                                 │
-│   git push ──► GitHub Actions ──► SAST / Secrets / CVE ──► Build ──► Sign     │
-│                                                    │                            │
-│                                                    ▼                            │
-│                                              GHCR (signed image)               │
-│                                                    │                            │
-│                                                    ▼                            │
-│   ┌────────────────────────────────────────────────────────────────────────┐    │
-│   │                    ArgoCD (GitOps)                                      │    │
-│   │   Git repo = source of truth · auto-sync · drift detection · self-heal │    │
-│   └──────────────────────────────┬─────────────────────────────────────────┘    │
-│                                  ▼                                              │
-│   ┌────────────────────────────────────────────────────────────────────────┐    │
-│   │                 Kind Cluster (Local Kubernetes)                         │    │
-│   │                                                                        │    │
-│   │   ┌──── istio-system ────────────────────────────────────────────┐     │    │
-│   │   │  istiod (CA + xDS)  ·  ingress-gw  ·  egress-gw  ·  CNI    │     │    │
-│   │   └─────────────────────────────────────────────────────────────┘     │    │
-│   │                                                                        │    │
-│   │   ┌──── payments namespace (PCI CDE) ────────────────────────────┐    │    │
-│   │   │                                                               │    │    │
-│   │   │   PSS restricted · Istio sidecar injection · NetworkPolicy   │    │    │
-│   │   │                                                               │    │    │
-│   │   │   ┌────────────┐   mTLS    ┌────────────┐                   │    │    │
-│   │   │   │ ledger-api │◄─────────►│ reporting  │  ✅ ALLOWED       │    │    │
-│   │   │   │ (2/2 pods) │           │ (2/2 pods) │  (SPIFFE ID)      │    │    │
-│   │   │   └────────────┘           └────────────┘                   │    │    │
-│   │   │        ▲                                                     │    │    │
-│   │   │        │ ❌ 403 DENIED                                      │    │    │
-│   │   │   ┌────────────┐                                             │    │    │
-│   │   │   │  attacker  │  (wrong SA — not in AuthorizationPolicy)   │    │    │
-│   │   │   └────────────┘                                             │    │    │
-│   │   └──────────────────────────────────────────────────────────────┘    │    │
-│   │                                                                        │    │
-│   │   Kyverno: enforce non-root · enforce signed images · require probes  │    │
-│   └────────────────────────────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────────────────────────────┘
-```
 
 ---
 
@@ -191,3 +151,9 @@ Each task README contains an **Evidence** section with screenshot placeholders. 
 ## Author
 
 **Hareesh** — Security & DevOps Engineer candidate for Dodo Payments.
+
+---
+
+## Acknowledgements
+
+I have used AI for this assignment, but I never completely relied on it. I studied the fundamentals and documentation. I primarily learned these concepts from YouTube channels like [Abhishek Veeramalla](https://youtube.com/@abhishekveeramalla?si=33kP10Hj8fbzYYu4) and freeCodeCamp and 100xdevs cohort which explain more topic related to this , as well as various blog posts. For advanced concepts like service mesh and Istio for pod-to-pod communication, I utilized AI along with resources from TechWorld with Nana and Abhishek Veeramalla.

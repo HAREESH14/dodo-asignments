@@ -33,3 +33,10 @@ reports/
 
 # Logs
 *.log
+
+*.agents
+.agents/
+*.txt
+*.pdf
+Candidate_Evaluation_Report.md
+istio-1.23.0/
